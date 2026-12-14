@@ -75,11 +75,36 @@
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
-- やったこと：
+- ## 宿題
+
+- どこまで進んだか：基礎
+- やったこと：初回デプロイを完了し、公開URLでのログイン・チャット応答・未ログイン時のAPIアクセス拒否（401）を確認したうえで、ログ・公開範囲・AWS構成・月額試算を整理した。
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
+  - **動作**：
+    - 確認時刻：2026-12-14T03:57:24Z〜03:57:28Z（UTC）
+    - 使用モデル：`us.amazon.nova-lite-v1:0`（共有 Bedrock ロールへ自動切替して動作）
+    - トークン数（`usage`）：入力 2 tokens / 出力 31 tokens / 合計 33 tokens
+    - 実行時間・メモリ（`REPORT`）：Duration 5764.61 ms（Billed 6036 ms、初回 Init Duration 270.97 ms）、Memory Size 128 MB / Max Memory Used 92 MB
+  - **公開範囲**：
+    - 画面URL（CloudFront）：URLを知っていればログイン画面自体は誰でも表示できるが、ログインしないとチャット画面やAPIは使えない。
+    - API（API Gateway `/chat`）：Cognito の認証トークンが必須であり、未ログイン（トークンなし・不正）のリクエストは 401 Unauthorized で拒否される。
+    - サインアップ：画面に自己登録（Create Account）機能はなく、`allowed_emails` に登録して招待されたユーザーのみログインできる。
+  - **構成**：
+    - 配信・フロントエンド格納：`aws_cloudfront_distribution.website`（CDN配信）、`aws_s3_bucket.website`（Reactビルド資材格納・OAC経由アクセス）
+    - 認証・認可：`aws_cognito_user_pool.main`、`aws_cognito_user_pool_client.main`、`aws_cognito_user.allowed`（招待制ユーザー管理とAPI Gatewayオーソライザー連携）
+    - API受付・バックエンド実行：`aws_apigatewayv2_api.main`・`aws_apigatewayv2_authorizer.cognito`（認証付きHTTP API）、`aws_lambda_function.chat`・`aws_iam_role.lambda_exec`（Bedrock呼び出し処理）
+    - 監視・状態管理：`aws_cloudwatch_log_group`（Lambda / API Gateway ログ）、S3バックエンド（Terraform state 管理）
+  - **月額試算**（無料利用枠を引く前の金額・米国内 Standard 従量課金前提）：
+    - 前提：利用者 100人 × 1日 10回 × 20日 = **月間 20,000回**、1回あたりの平均トークン数を **入力 2,000 tokens / 出力 500 tokens** と仮定（月間合計：入力 40M tokens、出力 10M tokens）。
+    - モデル単価（Amazon Nova Lite / `us.amazon.nova-lite-v1:0`）：入力 **$0.06 / 100万トークン**、出力 **$0.24 / 100万トークン**[cite: 13]。
+    - 推論の月額計算：`40 × $0.06 + 10 × $0.24 = $2.40 + $2.40 = $4.80 / 月`（約720円前後）[cite: 13]。
+    - ※このほか Lambda（リクエスト数・GB秒）、API Gateway（HTTP API リクエスト数）、CloudFront / S3（データ転送量・リクエスト数）、CloudWatch Logs（ログ取込・保管量）の従量課金が別途かかる（各サービスの無料利用枠内であれば少額）。
 - AI ツールを使った箇所と、自分で確かめた範囲：
+  - AI ツールを使った箇所：Terraform コマンド実行手順の整理、および月額試算の計算式確認と記録文面の構成案作成。
+  - 自分で確かめた範囲：`terraform plan` の作成リソース数（36件）・アカウントID・IAM権限、実ブラウザでの招待メールからの初回ログイン・パスワード変更・チャット応答、未ログイン状態での `curl` 応答（401）、CloudWatch Logs の実測トークン数・実行時間。
 - 気づき・疑問：
+  - クラウド公開時は「URLを知っていれば誰でもアクセスできる状態」にせず、Cognito による認証と `allowed_emails` によるユーザー制限を組み合わせることで、意図しない第三者の利用やLLM課金の暴走を防げることを実感した。
+  - 会話履歴を保持するチャットでは往復を重ねるごとに過去履歴が入力トークンに積み上がるため、単価の低いモデル（Nova Lite など）を選ぶことが運用コスト管理に直結すると分かった[cite: 13, 18]。
 
 ### 実装 の記録
 
